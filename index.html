@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--fg:#f1f5f9;--mut:#94a3b8;--acc:#38bdf8}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:520px;margin:0 auto;padding:16px}
+header{display:flex;gap:8px;align-items:center}
+h1{font-size:1.1rem;margin:0;flex:1}
+input{flex:1;padding:10px;border-radius:10px;border:1px solid #334155;background:var(--card);color:var(--fg);font-size:1rem}
+button{padding:10px 12px;border-radius:10px;border:0;background:var(--acc);color:#0f172a;font-weight:600;font-size:.95rem;cursor:pointer}
+form{display:flex;gap:8px;margin:12px 0}
+.card{background:var(--card);border-radius:16px;padding:18px;margin-top:12px}
+.now{display:flex;align-items:center;gap:16px}.big{font-size:3.4rem;font-weight:700;line-height:1}.ico{font-size:3.4rem}
+.mut{color:var(--mut);font-size:.9rem}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
+.day{display:grid;grid-template-columns:3.2rem 2rem 1fr 3rem 4.5rem;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #334155}
+.day:first-child{border-top:0}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
+#err{color:#fca5a5}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="place">Weather</h1><button id="gps" title="Use my location">📍</button></header>
+<form id="f"><input id="q" placeholder="Search a place (e.g. Ramona, CA)"><button>Go</button></form>
+<div id="err"></div>
+<section class="card" id="cur"><div class="mut">Loading…</div></section>
+<section class="card" id="days"></section>
+<p class="mut" style="text-align:center">Data: <a style="color:var(--mut)" href="https://open-meteo.com">Open-Meteo</a></p>
+</main>
+<script>
+const DEF={name:"Ramona, CA",lat:33.0417,lon:-116.8681};
+const W={0:["Clear","☀️"],1:["Mostly clear","🌤️"],2:["Partly cloudy","⛅"],3:["Cloudy","☁️"],45:["Fog","🌫️"],48:["Fog","🌫️"],51:["Light drizzle","🌦️"],53:["Drizzle","🌦️"],55:["Heavy drizzle","🌧️"],56:["Freezing drizzle","🌧️"],57:["Freezing drizzle","🌧️"],61:["Light rain","🌦️"],63:["Rain","🌧️"],65:["Heavy rain","🌧️"],66:["Freezing rain","🌧️"],67:["Freezing rain","🌧️"],71:["Light snow","🌨️"],73:["Snow","🌨️"],75:["Heavy snow","❄️"],77:["Snow grains","🌨️"],80:["Showers","🌦️"],81:["Showers","🌧️"],82:["Heavy showers","⛈️"],85:["Snow showers","🌨️"],86:["Snow showers","❄️"],95:["Thunderstorm","⛈️"],96:["Thunderstorm, hail","⛈️"],99:["Thunderstorm, hail","⛈️"]};
+const w=c=>W[c]||["—","🌡️"];const $=id=>document.getElementById(id);
+async function load(p){
+  $("err").textContent="";$("place").textContent=p.name;localStorage.setItem("loc",JSON.stringify(p));
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`;
+  try{
+    const d=await (await fetch(u)).json(),c=d.current,[t,i]=w(c.weather_code);
+    const dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(c.wind_direction_10m/45)%8];
+    $("cur").innerHTML=`<div class="now"><div class="ico">${i}</div><div><div class="big">${Math.round(c.temperature_2m)}°</div><div>${t}</div><div class="mut">Feels like ${Math.round(c.apparent_temperature)}°</div></div></div>
+    <div class="stats"><div><div class="mut">Wind</div>${Math.round(c.wind_speed_10m)} mph ${dir}</div><div><div class="mut">Gusts</div>${Math.round(c.wind_gusts_10m)} mph</div><div><div class="mut">Humidity</div>${c.relative_humidity_2m}%</div></div>`;
+    const x=d.daily;$("days").innerHTML=x.time.map((s,k)=>{const dt=new Date(s+"T12:00");const [tt,ii]=w(x.weather_code[k]);
+      return `<div class="day"><b>${k?dt.toLocaleDateString([], {weekday:"short"}):"Today"}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span></div>`}).join("");
+  }catch(e){$("err").textContent="Couldn't load weather. Check your connection.";}
+}
+function gps(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(
+  p=>load({name:"My location",lat:+p.coords.latitude.toFixed(4),lon:+p.coords.longitude.toFixed(4)}),
+  ()=>$("err").textContent="Location blocked, showing saved place.",{timeout:8000});}
+$("gps").onclick=gps;
+$("f").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)return;
+  const r=await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(",")[0])}&count=1&countryCode=US`)).json();
+  if(!r.results)return $("err").textContent="Place not found.";const g=r.results[0];
+  load({name:`${g.name}${g.admin1?", "+g.admin1:""}`,lat:g.latitude,lon:g.longitude});$("q").value="";};
+load(JSON.parse(localStorage.getItem("loc")||"null")||DEF);
+</script>
+</body>
+</html>

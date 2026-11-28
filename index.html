@@ -17,7 +17,7 @@ form{display:flex;gap:8px;margin:12px 0}
 .now{display:flex;align-items:center;gap:16px}.big{font-size:3.4rem;font-weight:700;line-height:1}.ico{font-size:3.4rem}
 .mut{color:var(--mut);font-size:.9rem}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
 .day{display:grid;grid-template-columns:3.2rem 2rem 1fr 3rem 4.5rem;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #334155}
-.day:first-child{border-top:0}.rd{grid-column:1/-1;color:var(--acc);font-size:.82rem;margin-top:-2px;padding-left:3.2rem}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
+.day:first-child{border-top:0}.rd{grid-column:1/-1;padding-left:3.2rem;margin-top:-2px}.tot{color:var(--acc);font-weight:700;font-size:1rem}.hrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.hr{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:2px 6px;font-size:.75rem;color:var(--mut)}.hr b{color:var(--fg);font-weight:600}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
 #err{color:#fca5a5}
 </style>
 </head>
@@ -44,11 +44,11 @@ async function load(p){
     <div class="stats"><div><div class="mut">Wind</div>${Math.round(c.wind_speed_10m)} mph ${dir}</div><div><div class="mut">Gusts</div>${Math.round(c.wind_gusts_10m)} mph</div><div><div class="mut">Humidity</div>${c.relative_humidity_2m}%</div></div>`;
     const x=d.daily,H=d.hourly;
     const fmt=h=>{const a=(h+24)%24;return (a%12||12)+(a<12?" AM":" PM")};
-    const rainInfo=s=>{const hrs=[];let sum=0;H.time.forEach((t,j)=>{if(t.startsWith(s)){sum+=H.precipitation[j];if(H.precipitation[j]>=0.005)hrs.push(+t.slice(11,13))}});
-      if(!hrs.length)return "";const ps=[];let p=[hrs[0],hrs[0]];
-      for(const h of hrs.slice(1)){if(h-p[1]<=3)p[1]=h;else{ps.push(p);p=[h,h]}}ps.push(p);
-      const lab=([a,b])=>a<=0&&b>=23?"All day":`${a<=0?"Midnight":fmt(a-1)} – ${b>=23?"midnight":fmt(b)}`;
-      return `<div class="rd">🌧️ ${ps.map(lab).join(", ")} · ${sum<0.01?"trace":sum.toFixed(2)+" in"}</div>`};
+    const rainInfo=s=>{const hrs=[];let sum=0;H.time.forEach((t,j)=>{let dd=t.slice(0,10),h=+t.slice(11,13)-1;if(h<0){const i=x.time.indexOf(dd);if(i<1)return;dd=x.time[i-1];h=23}
+        if(dd===s){const v=H.precipitation[j];sum+=v;if(v>=0.005)hrs.push([h,v])}});
+      if(!hrs.length)return "";
+      const chips=hrs.map(([h,v])=>`<span class="hr"><b>${fmt(h)}</b> ${v.toFixed(2)}"</span>`).join("");
+      return `<div class="rd"><div class="tot">🌧️ ${sum<0.01?"Trace":sum.toFixed(2)+" in"} total</div><div class="hrs">${chips}</div></div>`};
     $("days").innerHTML=x.time.map((s,k)=>{const dt=new Date(s+"T12:00");const [tt,ii]=w(x.weather_code[k]);
       return `<div class="day"><b>${k?dt.toLocaleDateString([], {weekday:"short"}):"Today"}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span>${rainInfo(s)}</div>`}).join("");
   }catch(e){$("err").textContent="Couldn't load weather. Check your connection.";}

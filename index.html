@@ -17,7 +17,7 @@ form{display:flex;gap:8px;margin:12px 0}
 .now{display:flex;align-items:center;gap:16px}.big{font-size:3.4rem;font-weight:700;line-height:1}.ico{font-size:3.4rem}
 .mut{color:var(--mut);font-size:.9rem}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
 .day{display:grid;grid-template-columns:3.2rem 2rem 1fr 3rem 4.5rem;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #334155}
-.day:first-child{border-top:0}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
+.day:first-child{border-top:0}.rd{grid-column:1/-1;color:var(--acc);font-size:.82rem;margin-top:-2px;padding-left:3.2rem}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
 #err{color:#fca5a5}
 </style>
 </head>
@@ -36,14 +36,21 @@ const W={0:["Clear","☀️"],1:["Mostly clear","🌤️"],2:["Partly cloudy","�
 const w=c=>W[c]||["—","🌡️"];const $=id=>document.getElementById(id);
 async function load(p){
   $("err").textContent="";$("place").textContent=p.name;localStorage.setItem("loc",JSON.stringify(p));
-  const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`;
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&hourly=precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`;
   try{
     const d=await (await fetch(u)).json(),c=d.current,[t,i]=w(c.weather_code);
     const dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(c.wind_direction_10m/45)%8];
     $("cur").innerHTML=`<div class="now"><div class="ico">${i}</div><div><div class="big">${Math.round(c.temperature_2m)}°</div><div>${t}</div><div class="mut">Feels like ${Math.round(c.apparent_temperature)}°</div></div></div>
     <div class="stats"><div><div class="mut">Wind</div>${Math.round(c.wind_speed_10m)} mph ${dir}</div><div><div class="mut">Gusts</div>${Math.round(c.wind_gusts_10m)} mph</div><div><div class="mut">Humidity</div>${c.relative_humidity_2m}%</div></div>`;
-    const x=d.daily;$("days").innerHTML=x.time.map((s,k)=>{const dt=new Date(s+"T12:00");const [tt,ii]=w(x.weather_code[k]);
-      return `<div class="day"><b>${k?dt.toLocaleDateString([], {weekday:"short"}):"Today"}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span></div>`}).join("");
+    const x=d.daily,H=d.hourly;
+    const fmt=h=>{const a=(h+24)%24;return (a%12||12)+(a<12?" AM":" PM")};
+    const rainInfo=s=>{const hrs=[];let sum=0;H.time.forEach((t,j)=>{if(t.startsWith(s)){sum+=H.precipitation[j];if(H.precipitation[j]>=0.005)hrs.push(+t.slice(11,13))}});
+      if(!hrs.length)return "";const ps=[];let p=[hrs[0],hrs[0]];
+      for(const h of hrs.slice(1)){if(h-p[1]<=3)p[1]=h;else{ps.push(p);p=[h,h]}}ps.push(p);
+      const lab=([a,b])=>a<=0&&b>=23?"All day":`${a<=0?"Midnight":fmt(a-1)} – ${b>=23?"midnight":fmt(b)}`;
+      return `<div class="rd">🌧️ ${ps.map(lab).join(", ")} · ${sum<0.01?"trace":sum.toFixed(2)+" in"}</div>`};
+    $("days").innerHTML=x.time.map((s,k)=>{const dt=new Date(s+"T12:00");const [tt,ii]=w(x.weather_code[k]);
+      return `<div class="day"><b>${k?dt.toLocaleDateString([], {weekday:"short"}):"Today"}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span>${rainInfo(s)}</div>`}).join("");
   }catch(e){$("err").textContent="Couldn't load weather. Check your connection.";}
 }
 function gps(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(

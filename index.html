@@ -16,7 +16,7 @@ form{display:flex;gap:8px;margin:12px 0}
 .card{background:var(--card);border-radius:16px;padding:18px;margin-top:12px}
 .now{display:flex;align-items:center;gap:16px}.big{font-size:3.4rem;font-weight:700;line-height:1}.ico{font-size:3.4rem}
 .mut{color:var(--mut);font-size:.9rem}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;text-align:center}
-.day{display:grid;grid-template-columns:3.2rem 2rem 1fr 3rem 4.5rem;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #334155}
+.meas{margin-top:14px;padding-top:12px;border-top:1px solid #334155}.meas .tot{font-size:1.15rem}.day{display:grid;grid-template-columns:3.2rem 2rem 1fr 3.4rem 4.5rem;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #334155}
 .day:first-child{border-top:0}.rd{grid-column:1/-1;padding-left:3.2rem;margin-top:-2px}.tot{color:var(--acc);font-weight:700;font-size:1rem}.hrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.hr{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:2px 6px;font-size:.75rem;color:var(--mut)}.hr b{color:var(--fg);font-weight:600}.rain{color:var(--acc);font-size:.85rem;text-align:right}.hl{text-align:right}
 #err{color:#fca5a5}
 </style>
@@ -28,7 +28,7 @@ form{display:flex;gap:8px;margin:12px 0}
 <div id="err"></div>
 <section class="card" id="cur"><div class="mut">Loading…</div></section>
 <section class="card" id="days"></section>
-<p class="mut" style="text-align:center">Data: <a style="color:var(--mut)" href="https://open-meteo.com">Open-Meteo</a></p>
+<p class="mut" style="text-align:center">Forecast: <a style="color:var(--mut)" href="https://open-meteo.com">Open-Meteo</a> · Measured rain: <a style="color:var(--mut)" href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> ASOS</p>
 </main>
 <script>
 const DEF={name:"Ramona, CA",lat:33.0417,lon:-116.8681};
@@ -36,21 +36,32 @@ const W={0:["Clear","☀️"],1:["Mostly clear","🌤️"],2:["Partly cloudy","�
 const w=c=>W[c]||["—","🌡️"];const $=id=>document.getElementById(id);
 async function load(p){
   $("err").textContent="";$("place").textContent=p.name;localStorage.setItem("loc",JSON.stringify(p));
-  const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&hourly=precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7`;
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&hourly=precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7&past_days=1`;
   try{
     const d=await (await fetch(u)).json(),c=d.current,[t,i]=w(c.weather_code);
     const dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(c.wind_direction_10m/45)%8];
+    const tz=d.timezone&&!String(d.timezone).startsWith("GMT")?d.timezone:"America/Los_Angeles";
+    const today=new Date().toLocaleDateString("en-CA",{timeZone:tz});
+    const nowH=+new Date().toLocaleString("en-US",{timeZone:tz,hour:"2-digit",hour12:false,hourCycle:"h23"})%24;
+    let measByDay={},stName="";
+    try{const m=await measuredRain(p.lat,p.lon,tz,today);measByDay=m.byDay;stName=m.name;}catch(e){}
+    const mToday=measByDay[today];
+    const measLine=stName?`<div class="meas"><div class="mut">Measured rain today${mToday&&mToday.full?"":" so far"}</div><div class="tot">${fmtIn(mToday?mToday.sum:0)}</div><div class="mut">${esc(stName)}</div></div>`:"";
     $("cur").innerHTML=`<div class="now"><div class="ico">${i}</div><div><div class="big">${Math.round(c.temperature_2m)}°</div><div>${t}</div><div class="mut">Feels like ${Math.round(c.apparent_temperature)}°</div></div></div>
-    <div class="stats"><div><div class="mut">Wind</div>${Math.round(c.wind_speed_10m)} mph ${dir}</div><div><div class="mut">Gusts</div>${Math.round(c.wind_gusts_10m)} mph</div><div><div class="mut">Humidity</div>${c.relative_humidity_2m}%</div></div>`;
+    <div class="stats"><div><div class="mut">Wind</div>${Math.round(c.wind_speed_10m)} mph ${dir}</div><div><div class="mut">Gusts</div>${Math.round(c.wind_gusts_10m)} mph</div><div><div class="mut">Humidity</div>${c.relative_humidity_2m}%</div></div>${measLine}`;
     const x=d.daily,H=d.hourly;
     const fmt=h=>{const a=(h+24)%24;return (a%12||12)+(a<12?" AM":" PM")};
-    const rainInfo=s=>{const hrs=[];let sum=0;H.time.forEach((t,j)=>{let dd=t.slice(0,10),h=+t.slice(11,13)-1;if(h<0){const i=x.time.indexOf(dd);if(i<1)return;dd=x.time[i-1];h=23}
-        if(dd===s){const v=H.precipitation[j];sum+=v;if(v>=0.005)hrs.push([h,v])}});
-      if(!hrs.length)return "";
+    const rainInfo=s=>{const past=s<today;const hrs=[];let sum=0;H.time.forEach((t,j)=>{let dd=t.slice(0,10),h=+t.slice(11,13)-1;if(h<0){const i=x.time.indexOf(dd);if(i<1)return;dd=x.time[i-1];h=23}
+        if(dd===s){if(s===today&&h<nowH)return;const v=H.precipitation[j];sum+=v;if(v>=0.005)hrs.push([h,v])}});
+      const m=measByDay[s];
+      const meas=m?`<div class="tot">🌧️ Measured ${fmtIn(m.sum)}${s===today&&!m.full?" so far":""}</div><div class="mut" style="font-size:.75rem">${esc(stName)}</div>`:"";
+      if(past)return meas?`<div class="rd">${meas}</div>`:"";
+      if(!hrs.length&&!m)return "";
       const chips=hrs.map(([h,v])=>`<span class="hr"><b>${fmt(h)}</b> ${v.toFixed(2)}"</span>`).join("");
-      return `<div class="rd"><div class="tot">🌧️ ${sum<0.01?"Trace":sum.toFixed(2)+" in"} total</div><div class="hrs">${chips}</div></div>`};
+      const fc=hrs.length?`<div class="tot" style="font-weight:600;font-size:.9rem;${m?"color:var(--mut)":""}">${m?"Forecast ":"🌧️ "}${fmtIn(sum)}${s===today?" rest of day":" total"}</div><div class="hrs">${chips}</div>`:"";
+      return `<div class="rd">${meas}${fc}</div>`};
     $("days").innerHTML=x.time.map((s,k)=>{const dt=new Date(s+"T12:00");const [tt,ii]=w(x.weather_code[k]);
-      return `<div class="day"><b>${k?dt.toLocaleDateString([], {weekday:"short"}):"Today"}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span>${rainInfo(s)}</div>`}).join("");
+      return `<div class="day"><b>${s===today?"Today":dt.toLocaleDateString([], {weekday:"short"})}</b><span title="${tt}">${ii}</span><span class="mut">${tt}</span><span class="rain">💧${x.precipitation_probability_max[k]??0}%</span><span class="hl">${Math.round(x.temperature_2m_max[k])}° <span class="mut">${Math.round(x.temperature_2m_min[k])}°</span></span>${rainInfo(s)}</div>`}).join("");
   }catch(e){$("err").textContent="Couldn't load weather. Check your connection.";}
 }
 function gps(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(
@@ -61,6 +72,42 @@ $("f").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)r
   const r=await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(",")[0])}&count=1&countryCode=US`)).json();
   if(!r.results)return $("err").textContent="Place not found.";const g=r.results[0];
   load({name:`${g.name}${g.admin1?", "+g.admin1:""}`,lat:g.latitude,lon:g.longitude});$("q").value="";};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtIn=v=>v<0.005?"Trace":v.toFixed(2)+" in";
+const inch=v=>{v=String(v).trim();if(v==="T"||v==="t")return 0;const n=+v;return isNaN(n)?0:n;};
+function iemId(icao){return icao.length===4&&icao[0]==="K"?icao.slice(1):icao;}
+async function nearestStation(lat,lon){
+  const pt=await (await fetch(`https://api.weather.gov/points/${lat},${lon}`)).json();
+  const su=pt.properties&&pt.properties.observationStations;if(!su)return null;
+  const st=await (await fetch(su)).json();
+  for(const f of st.features||[]){
+    const id=f.properties.stationIdentifier,nm=f.properties.name||id;
+    if(/^[A-Z0-9]{3,4}$/.test(id)&&id[0]==="K"){
+      const [slon,slat]=f.geometry.coordinates;
+      const mi=Math.hypot((slat-lat)*69,(slon-lon)*54);
+      if(mi<=30)return {id,iem:iemId(id),name:nm.replace(/^[^,]*,\s*/,"")+(mi>=2?` (${mi.toFixed(0)} mi)`:"")};
+    }
+  }
+  return null;
+}
+async function measuredRain(lat,lon,tz,today){
+  const st=await nearestStation(lat,lon);if(!st)return {byDay:{},name:""};
+  const y=new Date(today+"T12:00");y.setDate(y.getDate()-1);
+  const ymd=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()];
+  const [y1,m1,d1]=ymd(y),[y2,m2,d2]=ymd(new Date(y.getTime()+3*864e5));
+  const u=`https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=${st.iem}&data=p01i&year1=${y1}&month1=${m1}&day1=${d1}&year2=${y2}&month2=${m2}&day2=${d2}&tz=${encodeURIComponent(tz)}&format=onlycomma&latlon=no&elev=no&missing=empty&trace=T&direct=no&report_type=3`;
+  const txt=await (await fetch(u)).text();
+  const byDay={};
+  for(const line of txt.trim().split("\n").slice(1)){
+    const p=line.split(",");if(p.length<3)continue;
+    const day=p[1].slice(0,10),v=inch(p[2].trim());
+    if(!byDay[day])byDay[day]={sum:0,n:0};
+    byDay[day].sum+=v;byDay[day].n++;
+  }
+  for(const k in byDay){byDay[k].sum=Math.round(byDay[k].sum*100)/100;byDay[k].full=byDay[k].n>=20||k<today;}
+  if(!byDay[today])byDay[today]={sum:0,n:0,full:false};
+  return {byDay,name:st.name};
+}
 load(JSON.parse(localStorage.getItem("loc")||"null")||DEF);
 </script>
 </body>
